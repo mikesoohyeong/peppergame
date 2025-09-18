@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고추 키우기: 최종 완성판</title>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+            background-color: #e8f5e9;
+            display: flex;
+            justify-content: center;
+            padding: 20px 0;
+            min-height: 100vh;
+            margin: 0;
+            box-sizing: border-box;
+        }
+        #game-container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+            text-align: center;
+            width: 340px;
+            border: 1px solid #ccc;
+        }
+        h2 { margin-top: 0; color: #2e7d32; }
+        .control-group { margin-bottom: 20px; }
+        .control-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #333;
+        }
+        .button-group button {
+            padding: 10px 14px;
+            font-size: 14px;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            background-color: #f0f0f0;
+            color: #333;
+            cursor: pointer;
+            margin: 2px;
+            transition: all 0.2s ease-in-out;
+        }
+        .button-group button:hover { background-color: #ddd; }
+        .button-group button.selected {
+            background-color: #4CAF50;
+            color: white;
+            border-color: #388E3C;
+            transform: scale(1.05);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        #action-buttons button { background-color: #1976d2; }
+        #pause-button { background-color: #f57c00; }
+        #reset-button { background-color: #d32f2f; }
+        #action-buttons button:disabled { background-color: #cccccc; cursor: not-allowed; }
+        #info-label { font-size: 1.3em; font-weight: bold; margin: 20px 0; color: #1b5e20; }
+        canvas {
+            border: 2px solid #ccc;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h2>고추 키우기: 최종 완성판 🌶️</h2>
+
+        <div class="control-group">
+            <label>💧 물 주는 양</label>
+            <div class="button-group" id="water-amount-group">
+                <button data-value="little">50ml</button>
+                <button data-value="medium">150ml</button>
+                <button data-value="a_lot">1L</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>📅 물 주는 주기</label>
+            <div class="button-group" id="water-frequency-group">
+                <button data-value="3">3일에 한 번</button>
+                <button data-value="7">일주일에 한 번</button>
+                <button data-value="14">2주에 한 번</button>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>☀️ 햇빛 조건</label>
+            <div class="button-group" id="sun-condition-group">
+                <button data-value="full_sun">햇빛 쨍쨍</button>
+                <button data-value="shade">그늘</button>
+                <button data-value="darkness">암실</button>
+            </div>
+        </div>
+
+        <div id="action-buttons">
+            <button id="start-button">30일 키우기 시작</button>
+            <button id="pause-button" disabled>일시정지 ⏸️</button>
+            <button id="reset-button">초기화 🔄</button>
+        </div>
+
+        <div id="info-label">0일차 | 고추 키: 5.0 cm</div>
+        <canvas id="plant-canvas" width="300" height="300"></canvas>
+    </div>
+
+    <script>
+        const INITIAL_HEIGHT = 5.0;
+        let currentDay = 0;
+        let dayStep = 0;
+        let plantHeight = INITIAL_HEIGHT;
+        let sunlightCondition = "full_sun";
+        let waterAmountSetting = "medium";
+        let waterFrequency = 3;
+        let isPaused = false;
+        let simulationRunning = false;
+        let simulationTimeout;
+
+        const startButton = document.getElementById('start-button');
+        const pauseButton = document.getElementById('pause-button');
+        const resetButton = document.getElementById('reset-button');
+        const infoLabel = document.getElementById('info-label');
+        const canvas = document.getElementById('plant-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        const controlGroups = {
+            amount: document.getElementById('water-amount-group'),
+            frequency: document.getElementById('water-frequency-group'),
+            sun: document.getElementById('sun-condition-group'),
+        };
+
+        function drawPlant(height) {
+            const stemBaseY = 280;
+            const stemLength = height * 1.8;
+            const stemTopY = stemBaseY - stemLength;
+
+            ctx.strokeStyle = "#006400";
+            ctx.lineWidth = Math.max(2, 2 + height / 20);
+            ctx.beginPath();
+            ctx.moveTo(150, stemBaseY);
+            ctx.lineTo(150, stemTopY);
+            ctx.stroke();
+
+            ctx.lineWidth = Math.max(1, height / 25);
+            ctx.fillStyle = "#32CD32";
+
+            const leafSproutPoints = [
+                { y: stemBaseY - 30, size: {w: 8, h: 8} },
+                { y: stemBaseY - 80, size: {w: 10, h: 10} },
+            ];
+
+            leafSproutPoints.forEach(point => {
+                if (stemTopY < point.y) {
+                    ctx.beginPath(); ctx.moveTo(150, point.y); ctx.lineTo(120, point.y - 15); ctx.stroke();
+                    ctx.beginPath(); ctx.arc(120, point.y - 15, point.size.w, 0, 2 * Math.PI); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(150, point.y); ctx.lineTo(180, point.y - 15); ctx.stroke();
+                    ctx.beginPath(); ctx.arc(180, point.y - 15, point.size.h, 0, 2 * Math.PI); ctx.fill();
+                }
+            });
+
+            if (height >= 30) {
+                ctx.fillStyle = "red";
+                const pepperY = stemBaseY - 50;
+                if (stemTopY < pepperY) {
+                    ctx.beginPath(); ctx.ellipse(135, pepperY, 5, 10, -Math.PI / 6, 0, 2 * Math.PI); ctx.fill();
+                }
+                const pepperY2 = stemBaseY - 100;
+                if (stemTopY < pepperY2) {
+                     ctx.beginPath(); ctx.ellipse(165, pepperY2, 5, 10, Math.PI / 8, 0, 2 * Math.PI); ctx.fill();
+                }
+            }
+
+            ctx.fillStyle = "#8B4513";
+            ctx.strokeStyle = "#5a2d0c";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(80, 300); ctx.lineTo(100, 280); ctx.lineTo(200, 280); ctx.lineTo(220, 300);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+        }
+
+        function updateBackground() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (sunlightCondition === "full_sun") {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                skyGrad.addColorStop(0, '#87CEEB'); skyGrad.addColorStop(1, '#E0FFFF');
+                ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.beginPath(); ctx.arc(60, 60, 35, 0, 2 * Math.PI);
+                ctx.fillStyle = 'rgba(255, 255, 0, 0.9)'; ctx.fill();
+            } else if (sunlightCondition === "shade") {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                skyGrad.addColorStop(0, '#B0C4DE'); skyGrad.addColorStop(1, '#D3D3D3');
+                ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = 'rgba(200, 200, 200, 0.8)';
+                ctx.beginPath(); ctx.arc(150, 80, 80, 0, 2 * Math.PI); ctx.fill();
+            } else {
+                const nightGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                nightGrad.addColorStop(0, '#000033'); nightGrad.addColorStop(1, '#191970');
+                ctx.fillStyle = nightGrad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = 'white';
+                for(let i=0; i<100; i++) {
+                    ctx.globalAlpha = 0.5 + Math.random() * 0.5;
+                    ctx.beginPath();
+                    ctx.arc(Math.random() * canvas.width, Math.random() * canvas.height * 0.8, Math.random() * 1.5, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
+            drawPlant(plantHeight);
+        }
+
+        function runSimulationStep() {
+            if (isPaused || dayStep >= 30) {
+                if(dayStep >= 30) endSimulation();
+                return;
+            }
+
+            let sunFactor = { full_sun: 1.0, shade: 0.3, darkness: 0 }[sunlightCondition];
+            let freqFactor = { '3': 1.0, '7': 0.6, '14': 0.2 }[waterFrequency];
+            
+            let isWateringDay = (currentDay > 0 && currentDay % waterFrequency === 0);
+            let waterAmountFactor = 0;
+            if (isWateringDay) {
+                waterAmountFactor = { medium: 1.0, little: 0.4, a_lot: -0.6 }[waterAmountSetting];
+            }
+
+            let baseGrowth = 0.3;
+            let dailyGrowth = (baseGrowth * sunFactor * freqFactor) + (isWateringDay ? (1.5 * waterAmountFactor * sunFactor) : 0);
+            
+            // [수정됨] 무작위성 강화: +-25% 오차
+            let randomFactor = 0.75 + Math.random() * 0.5;
+            dailyGrowth *= randomFactor;
+
+            dailyGrowth = Math.max(0, dailyGrowth);
+
+            plantHeight += dailyGrowth;
+            currentDay++;
+            dayStep++;
+
+            infoLabel.textContent = `${currentDay}일차 | 고추 키: ${plantHeight.toFixed(1)} cm`;
+            updateBackground();
+            
+            simulationTimeout = setTimeout(runSimulationStep, 300);
+        }
+
+        function handleSelection(groupElement, selectedButton) {
+            Array.from(groupElement.children).forEach(btn => btn.classList.remove('selected'));
+            selectedButton.classList.add('selected');
+        }
+
+        function setWaterAmount(amount, buttonEl) { waterAmountSetting = amount; handleSelection(controlGroups.amount, buttonEl); }
+        function setWaterFrequency(days, buttonEl) { waterFrequency = parseInt(days); handleSelection(controlGroups.frequency, buttonEl); }
+        function setSunlight(condition, buttonEl) { sunlightCondition = condition; handleSelection(controlGroups.sun, buttonEl); updateBackground(); }
+
+        function toggleControls(state) {
+            const isDisabled = state === 'disabled';
+            document.querySelectorAll('.control-group button, #action-buttons button').forEach(el => {
+                if(el.id !== 'pause-button') el.disabled = isDisabled;
+            });
+        }
+        
+        function startSimulation() {
+            if (simulationRunning) return;
+            currentDay = 0; dayStep = 0; plantHeight = INITIAL_HEIGHT; isPaused = false;
+            simulationRunning = true; toggleControls('disabled');
+            pauseButton.disabled = false; pauseButton.textContent = "일시정지 ⏸️";
+            updateBackground(); runSimulationStep();
+        }
+        function endSimulation() {
+            simulationRunning = false; toggleControls('normal');
+            pauseButton.disabled = true;
+        }
+        function togglePause() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseButton.textContent = "계속하기 ▶️"; clearTimeout(simulationTimeout);
+            } else {
+                pauseButton.textContent = "일시정지 ⏸️";
+                runSimulationStep();
+            }
+        }
+        function resetGame() {
+            clearTimeout(simulationTimeout);
+            simulationRunning = false; isPaused = false;
+            currentDay = 0; dayStep = 0; plantHeight = INITIAL_HEIGHT;
+            
+            setWaterAmount('medium', controlGroups.amount.children[1]);
+            setWaterFrequency(3, controlGroups.frequency.children[0]);
+            setSunlight('full_sun', controlGroups.sun.children[0]);
+            
+            infoLabel.textContent = `0일차 | 고추 키: ${plantHeight.toFixed(1)} cm`;
+            toggleControls('normal');
+            pauseButton.disabled = true;
+        }
+
+        controlGroups.amount.addEventListener('click', e => { if(e.target.tagName === 'BUTTON') setWaterAmount(e.target.dataset.value, e.target); });
+        controlGroups.frequency.addEventListener('click', e => { if(e.target.tagName === 'BUTTON') setWaterFrequency(e.target.dataset.value, e.target); });
+        controlGroups.sun.addEventListener('click', e => { if(e.target.tagName === 'BUTTON') setSunlight(e.target.dataset.value, e.target); });
+
+        startButton.addEventListener('click', startSimulation);
+        pauseButton.addEventListener('click', togglePause);
+        resetButton.addEventListener('click', resetGame);
+        
+        window.onload = resetGame;
+    </script>
+</body>
+</html>
